@@ -376,6 +376,8 @@ table.roles, table.cuentas{ width:100%; border-collapse:collapse; font-size:.88r
   text-transform:uppercase; padding:.12rem .5rem; border-radius:999px; border:1.5px solid; vertical-align:middle;
 }
 .dato-badge--publico{ background:var(--celeste-100); border-color:var(--celeste-700); color:var(--ink); }
+.dato-badge--red{ background:var(--paper); border-color:var(--ink-soft); color:var(--ink); }
+.field-label .dato-badge{ margin-left:.3rem; text-transform:none; letter-spacing:.02em; }
 .dato-badge--coord{ background:var(--ink); border-color:var(--ink); color:var(--paper); }
 .card-title .dato-badge{ margin-left:.4rem; }
 .bloque-coord{ margin-top:1rem; padding-top:.9rem; border-top:1.5px dashed var(--line-strong); }
