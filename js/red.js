@@ -134,9 +134,92 @@
       return { forma: forma, exacto: !!geo };
     });
   }
-  function llenarLocalidades(idLista, prov) {
-    $(idLista).innerHTML = (LOC_AR[prov] ? LOC_AR[prov].l : []).map(function (l) { return '<option value="' + esc(l[0]) + '"></option>'; }).join("");
+  /* Buscador de localidades con el estilo de la página (en lugar de las sugerencias del navegador):
+     al escribir aparece debajo la lista filtrada de la provincia elegida; se elige con el mouse,
+     el dedo o las flechas y Enter. Al elegir, el campo dispara "change". */
+  function comboLocalidad(input) {
+    var prov = $(input.getAttribute("data-combo-prov"));
+    var lista = document.createElement("ul");
+    lista.className = "combo-lista";
+    lista.id = input.id + "Lista";
+    lista.setAttribute("role", "listbox");
+    lista.hidden = true;
+    input.insertAdjacentElement("afterend", lista);
+    input.setAttribute("role", "combobox");
+    input.setAttribute("aria-autocomplete", "list");
+    input.setAttribute("aria-controls", lista.id);
+    input.setAttribute("aria-expanded", "false");
+    var opciones = [], activa = -1;
+    function cerrar() {
+      lista.hidden = true; activa = -1;
+      input.setAttribute("aria-expanded", "false");
+      input.removeAttribute("aria-activedescendant");
+    }
+    function marcarActiva(i) {
+      var items = lista.querySelectorAll("[role=option]");
+      if (!items.length) return;
+      activa = (i + items.length) % items.length;
+      items.forEach(function (li, k) { li.classList.toggle("is-activa", k === activa); li.setAttribute("aria-selected", k === activa ? "true" : "false"); });
+      input.setAttribute("aria-activedescendant", items[activa].id);
+      items[activa].scrollIntoView({ block: "nearest" });
+    }
+    function elegir(nombre) {
+      input.value = nombre;
+      cerrar();
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+    }
+    function abrir() {
+      var p = LOC_AR[prov.value];
+      var q = norm(input.value.trim());
+      if (!p) {
+        lista.innerHTML = '<li class="combo-vacio">Elegí primero la provincia.</li>';
+      } else {
+        var empiezan = [], contienen = [];
+        p.l.forEach(function (l) {
+          var n = norm(l[0]);
+          if (!q || n.indexOf(q) === 0) empiezan.push(l[0]);
+          else if (n.indexOf(q) !== -1) contienen.push(l[0]);
+        });
+        opciones = empiezan.concat(contienen);
+        var total = opciones.length;
+        opciones = opciones.slice(0, 80);
+        lista.innerHTML = opciones.length
+          ? opciones.map(function (nombre, i) {
+              return '<li role="option" id="' + lista.id + "-" + i + '" aria-selected="false" data-valor="' + esc(nombre) + '">' + esc(nombre) + "</li>";
+            }).join("") + (total > opciones.length ? '<li class="combo-vacio">Seguí escribiendo para ver más (' + total + " localidades)</li>" : "")
+          : '<li class="combo-vacio">No hay localidades con ese nombre en ' + esc(prov.value) + ".</li>";
+      }
+      lista.style.top = (input.offsetTop + input.offsetHeight) + "px";   // justo debajo del campo
+      lista.hidden = false;
+      activa = -1;
+      input.setAttribute("aria-expanded", "true");
+    }
+    input.addEventListener("focus", abrir);
+    input.addEventListener("input", abrir);
+    input.addEventListener("blur", function () { setTimeout(cerrar, 120); });
+    input.addEventListener("keydown", function (e) {
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        e.preventDefault();
+        if (lista.hidden) abrir();
+        marcarActiva(activa + (e.key === "ArrowDown" ? 1 : -1));
+      } else if (e.key === "Enter" && !lista.hidden && activa >= 0) {
+        e.preventDefault();
+        elegir(opciones[activa]);
+      } else if (e.key === "Escape" && !lista.hidden) {
+        e.preventDefault();
+        cerrar();
+      }
+    });
+    // mousedown (no click) para elegir antes de que el campo pierda el foco
+    lista.addEventListener("mousedown", function (e) {
+      e.preventDefault();
+      var li = e.target.closest("[data-valor]");
+      if (li) elegir(li.getAttribute("data-valor"));
+    });
+    // el label envuelve el campo: que tocar la lista no vuelva a enfocarlo y reabrirla
+    lista.addEventListener("click", function (e) { e.preventDefault(); });
   }
+  document.querySelectorAll("[data-combo-prov]").forEach(comboLocalidad);
   // lo que no estaba en la encuesta y se completó a mano figura en o.inventados
   function marcaInventado(o, campo) {
     return (o.inventados || []).indexOf(campo) !== -1 ? ' <span class="inventado" title="Dato inventado: no estaba en la encuesta">inventado</span>' : "";
@@ -1025,7 +1108,6 @@
     $("oFondosPublicos").addEventListener("change", function () { sincronizarNegativa(this); });
     $("oPersoneria").addEventListener("change", mostrarOtros);
     $("oProvincia").addEventListener("change", function () {
-      llenarLocalidades("listaLocalidades", this.value);
       set("oLocalidad", "");
       fichaPos = null;
       mostrarAreaFicha();
@@ -1127,7 +1209,7 @@
     $("fichaTitulo").textContent = o.nombre;
     set("oNombre", o.nombre); marcar(f, "tipos", o.tipos); set("oTipoOtro", o.tipoOtro); set("oReferente", o.referente);
     set("oReferenteRol", o.referenteRol); set("oPersoneria", o.personeria); set("oPersoneriaDetalle", o.personeriaDetalle);
-    set("oDescripcion", o.descripcion); set("oProvincia", o.provincia); llenarLocalidades("listaLocalidades", o.provincia); set("oLocalidad", o.localidad);
+    set("oDescripcion", o.descripcion); set("oProvincia", o.provincia); set("oLocalidad", o.localidad);
     set("oTelefono", o.telefono); set("oCorreo", o.correo);
     var p = o.participantes || {}, ed = o.educadorxs || {};
     set("oNinxs", p.ninxs); set("oJovenes", p.jovenes); set("oAdultxs", p.adultxs);
@@ -1245,7 +1327,7 @@
 
   /* ---------------- solicitar acceso (visitantes) ---------------- */
   function initAcceso() {
-    $("aProvincia").addEventListener("change", function () { llenarLocalidades("listaLocalidadesAcceso", this.value); set("aLocalidad", ""); });
+    $("aProvincia").addEventListener("change", function () { set("aLocalidad", ""); });
     $("formAcceso").addEventListener("input", function (e) {
       var marcado = e.target.closest("[aria-invalid]");   // en los grupos de chips la marca está en el contenedor
       if (marcado) marcado.removeAttribute("aria-invalid");
