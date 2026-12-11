@@ -449,7 +449,9 @@ table.roles, table.cuentas{ width:100%; border-collapse:collapse; font-size:.88r
   padding:.6rem .75rem; border:1.5px dashed var(--line-strong); border-radius:var(--radius); background:var(--celeste-50);
 }
 .det-redes{ display:flex; flex-wrap:wrap; gap:.4rem; margin-top:.6rem; }
-.det-red{ font-size:.85rem; padding:.28rem .75rem; border-radius:999px; border:1.5px solid var(--line-strong); background:var(--paper); }
+.det-red{ font-size:.85rem; padding:.28rem .75rem; border-radius:999px; border:1.5px solid var(--line-strong); background:var(--paper); color:var(--ink); text-decoration:none; }
+.det-red:hover, .det-red:focus-visible{ border-color:var(--celeste-700); background:var(--celeste-100); }
+.det-red-flecha{ color:var(--celeste-700); font-weight:700; }
 .det-red small{ color:var(--ink-mute); margin-right:.35rem; font-weight:700; }
 
 .det-pie{ margin-top:1.3rem; padding-top:1rem; border-top:1.5px solid var(--line); }
