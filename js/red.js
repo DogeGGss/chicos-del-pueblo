@@ -688,73 +688,96 @@
 
   function detalleHtml(o, opts) {
     opts = opts || {};
-    var ubic;
-    ubic = "Zona de " + esc(o.localidad) + ", " + esc(o.provincia);
+    var veRed = rol !== "visitante" || opts.preview;   // personas, educadorxs, personería y contacto: solo la red
     var html = '<button type="button" class="modal-close" data-cerrar aria-label="Cerrar">✕</button>';
+
+    // ---- encabezado: quién es, qué tipo de casa y dónde está ----
+    html += '<header class="det-hero">';
     if (opts.preview) html += '<span class="preview-flag">Vista previa · así se verá en el mapa</span>';
     html += '<div class="det-head"><div class="org-icon" aria-hidden="true">' + tipoIcono(o) + "</div>" +
-      '<div><h2 id="modalOrgTitulo">' + esc(o.nombre || "Sin nombre") + "</h2>" +
-      '<div class="org-meta">' + esc(tipoLabel(o)) + marcaInventado(o, "tipoOtro") + " · " + esc(o.localidad) + ", " + esc(o.provincia) + marcaOrigen(o) + "</div></div></div>";
-    if (o.descripcion) html += "<p>" + esc(o.descripcion) + marcaInventado(o, "descripcion") + "</p>";
-    var p = o.participantes || {}, ed = o.educadorxs || {};
-    var personas = totalPersonas(p)
-      ? "≈ " + totalPersonas(p) + '<br><small>' + plural(+p.ninxs || 0, "niñx", "niñxs") + " · " + plural(+p.jovenes || 0, "joven", "jóvenes") + " · " + plural(+p.adultxs || 0, "adultx", "adultxs") + "</small>"
-      : "—";
-    var educ = +ed.total ? ed.total + '<br><small>' + plural(+ed.mujeres || 0, "mujer", "mujeres") + " · " + plural(+ed.varones || 0, "varón", "varones") + (+ed.otrxs ? " · " + plural(+ed.otrxs, "otrx", "otrxs") : "") + "</small>" : "—";
-    var pers = PERSONERIAS[o.personeria] ? esc(PERSONERIAS[o.personeria]) + (o.personeriaDetalle ? " (" + esc(o.personeriaDetalle) + ")" : "") : "—";
-    // personas, educadorxs y personería: solo para las organizaciones de la red (los visitantes ven la ubicación)
-    var veRed = rol !== "visitante" || opts.preview;
-    html += '<dl class="det-grid">' +
-      "<div><dt>Ubicación</dt><dd>" + ubic + (marcaInventado(o, "lat") ? "<br><small>Punto del mapa" + marcaInventado(o, "lat") + "</small>" : "") + "</dd></div>" +
-      (veRed ?
-        "<div><dt>Personas que participan</dt><dd>" + personas + marcaInventado(o, "participantes") + "</dd></div>" +
-        "<div><dt>Educadorxs</dt><dd>" + educ + marcaInventado(o, "educadorxs") + "</dd></div>" +
-        "<div><dt>Personería jurídica</dt><dd>" + pers + marcaInventado(o, "personeria") + "</dd></div>" : "") +
-      "<div><dt>Ficha actualizada</dt><dd>" + fecha(o.actualizada || HOY) + "</dd></div>" +
-      "</dl>";
+      '<div class="det-titulo"><h2 id="modalOrgTitulo">' + esc(o.nombre || "Sin nombre") + "</h2>" +
+      '<div class="det-chips"><span class="det-chip">' + esc(tipoLabel(o)) + "</span>" + marcaInventado(o, "tipoOtro") + marcaOrigen(o) + "</div>" +
+      '<p class="det-zona"><span aria-hidden="true">📍</span> Zona de <strong>' + esc(o.localidad) + "</strong>, " + esc(o.provincia) +
+      (marcaInventado(o, "lat") ? " " + marcaInventado(o, "lat") : "") + "</p></div></div>";
+    html += "</header>";
+
+    if (o.descripcion) html += '<p class="det-desc">' + esc(o.descripcion) + marcaInventado(o, "descripcion") + "</p>";
+
+    // ---- en números (solo para la red) ----
+    if (veRed) {
+      var p = o.participantes || {}, ed = o.educadorxs || {};
+      var tiles = [];
+      if (totalPersonas(p)) tiles.push(["Personas que participan", "≈ " + totalPersonas(p),
+        plural(+p.ninxs || 0, "niñx", "niñxs") + " · " + plural(+p.jovenes || 0, "joven", "jóvenes") + " · " + plural(+p.adultxs || 0, "adultx", "adultxs"), "participantes"]);
+      if (+ed.total) tiles.push(["Educadorxs", String(ed.total),
+        plural(+ed.mujeres || 0, "mujer", "mujeres") + " · " + plural(+ed.varones || 0, "varón", "varones") + (+ed.otrxs ? " · " + plural(+ed.otrxs, "otrx", "otrxs") : ""), "educadorxs"]);
+      if (PERSONERIAS[o.personeria]) tiles.push(["Personería jurídica", PERSONERIAS[o.personeria], o.personeriaDetalle || "", "personeria", true]);
+      if (tiles.length) {
+        html += '<div class="det-datos">' + tiles.map(function (t) {
+          return '<div class="det-dato"><span class="det-dato-tit">' + esc(t[0]) + "</span>" +
+            '<span class="det-dato-num' + (t[4] ? " det-dato-num--texto" : "") + '">' + esc(t[1]) + "</span>" +
+            (t[2] ? '<span class="det-dato-sub">' + esc(t[2]) + "</span>" : "") + marcaInventado(o, t[3]) + "</div>";
+        }).join("") + "</div>";
+      }
+    }
+
+    // ---- actividades ----
     var acts = (o.actividades || []).map(function (k) { return ACTIVIDADES[k]; }).filter(Boolean);
     if (o.actividadesOtras) acts.push(o.actividadesOtras);
     if (acts.length) {
-      html += '<div class="det-sec"><h3>Actividades</h3><div class="org-tags" style="margin:0">' + acts.map(function (t) {
-        return '<span class="tag tag--neutral">' + esc(t) + "</span>";
-      }).join("") + "</div></div>";
+      html += '<section class="det-sec"><h3>Actividades</h3><div class="det-acts">' + acts.map(function (t) {
+        return '<span class="det-act">' + esc(t) + "</span>";
+      }).join("") + "</div></section>";
     }
+
+    // ---- convocatorias en la agenda ----
     if (!opts.preview) {
       var suyos = avisos.filter(function (a) { return a.orgId === o.id; });
       if (suyos.length) {
-        html += '<div class="det-sec"><h3>Sus convocatorias en la agenda</h3><ul class="matches">' + suyos.map(function (a) {
+        html += '<section class="det-sec"><h3>Sus convocatorias en la agenda</h3><ul class="matches">' + suyos.map(function (a) {
           return "<li><strong>" + esc(etiquetaClase(a)) + ":</strong> " + esc(a.titulo) + (a.cuando ? " (" + fecha(a.cuando) + ")" : "") + "</li>";
-        }).join("") + "</ul></div>";
+        }).join("") + "</ul></section>";
       }
     }
-    var redesTxt = Object.keys(REDES).filter(function (k) { return (o.redes || {})[k]; }).map(function (k) {
-      return '<span class="red-item"><small>' + esc(REDES[k]) + ":</small> " + esc(o.redes[k]) + "</span>";
-    }).join("");
-    var veTodo = rol !== "visitante" || opts.preview;
-    html += '<div class="det-sec"><h3>Contacto y redes</h3>';
-    if (veTodo) {
-      html += '<p style="margin:0;font-size:.9rem">💬 ' + esc(o.telefono || "—") + marcaInventado(o, "telefono") + (o.correo ? " · ✉️ " + esc(o.correo) + marcaInventado(o, "correo") : "") + "</p>";
-      if (opts.preview) html += '<p class="card-text" style="margin:.3rem 0 0"><small>El WhatsApp lo ve ' + (o.whatsappPublico ? "cualquier persona" : "solo la red") + "; el correo, solo la red.</small></p>";
-    } else if (o.whatsappPublico) {
-      html += '<p style="margin:0;font-size:.9rem">💬 ' + esc(o.telefono || "—") + marcaInventado(o, "telefono") + '</p><p class="card-text" style="margin:.3rem 0 0"><small>El correo lo ven solo las organizaciones de la red.</small></p>';
-    } else {
-      html += '<p class="card-text" style="margin:0">El WhatsApp y el correo los ven solo las organizaciones de la red. Si sos parte de una, tocá <strong>“Ingresar”</strong> con tu cuenta habilitada.</p>';
+
+    // ---- contacto y redes ----
+    var verWa = veRed || o.whatsappPublico;
+    var filas = [];
+    if (verWa) filas.push(["💬", "WhatsApp", esc(o.telefono || "—") + marcaInventado(o, "telefono"),
+      opts.preview ? (o.whatsappPublico ? "Lo ve cualquier persona" : "Lo ve solo la red") : ""]);
+    if (veRed && o.correo) filas.push(["✉️", "Correo", esc(o.correo) + marcaInventado(o, "correo"), opts.preview ? "Lo ve solo la red" : ""]);
+    var redes = Object.keys(REDES).filter(function (k) { return (o.redes || {})[k]; });
+    html += '<section class="det-sec"><h3>Contacto y redes</h3>';
+    if (filas.length) {
+      html += '<ul class="det-contacto">' + filas.map(function (f) {
+        return '<li><span class="det-contacto-ico" aria-hidden="true">' + f[0] + '</span><span><small>' + f[1] + "</small>" + f[2] +
+          (f[3] ? '<em class="det-contacto-nota">' + f[3] + "</em>" : "") + "</span></li>";
+      }).join("") + "</ul>";
     }
-    if (redesTxt) html += '<div class="redes-lista">' + redesTxt + "</div>";
-    html += "</div>";
+    if (!veRed) {
+      html += '<p class="det-candado"><span aria-hidden="true">🔒</span> ' + (o.whatsappPublico ? "El correo lo ven" : "El WhatsApp y el correo los ven") +
+        " solo las organizaciones de la red. Si sos parte de una, tocá <strong>“Ingresar”</strong> con tu cuenta habilitada.</p>";
+    }
+    if (redes.length) {
+      html += '<div class="det-redes">' + redes.map(function (k) {
+        return '<span class="det-red"><small>' + esc(REDES[k]) + "</small>" + esc(o.redes[k]) + "</span>";
+      }).join("") + "</div>";
+    }
+    html += "</section>";
+
     if (veDatosInternos() || opts.preview) html += bloqueInternoHtml(o);
-    html += '<div class="det-actions">';
+
+    // ---- pie: acciones y fecha ----
+    html += '<footer class="det-pie"><div class="det-actions">';
     if (opts.preview) {
       html += '<button type="button" class="btn btn-primary" data-enviar-ficha>Guardar y publicar</button>' +
         '<button type="button" class="btn" data-cerrar>Seguir editando</button>';
     } else {
-      if (rol !== "visitante" || o.whatsappPublico) {
-        html += '<button type="button" class="btn btn-primary" data-contacto="WhatsApp">💬 WhatsApp</button>';
-      }
+      if (verWa) html += '<button type="button" class="btn btn-primary" data-contacto="WhatsApp">💬 WhatsApp</button>';
       if (rol !== "visitante") html += '<button type="button" class="btn" data-contacto="el correo">✉️ Escribir</button>';
       html += '<button type="button" class="btn" data-en-mapa="' + o.id + '">📍 Ver en el mapa</button>';
     }
-    html += "</div>";
+    html += '</div><span class="det-fecha">Ficha actualizada el ' + fecha(o.actualizada || HOY) + "</span></footer>";
     return html;
   }
 
