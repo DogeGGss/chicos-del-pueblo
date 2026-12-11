@@ -349,8 +349,7 @@
       }).join("") + "</ul>" +
       '<form class="g-otra" data-login-otra novalidate><label class="field"><span class="field-label">Usar otra cuenta</span>' +
       '<input type="email" class="field-control" name="email" placeholder="nombre@ejemplo.com" autocomplete="email"></label>' +
-      '<button type="submit" class="btn">Continuar</button></form>' +
-      '<p class="g-aviso">Simulación del prototipo: en la versión real se abre la ventana de Google, y es el servidor el que verifica si la cuenta está habilitada.</p>';
+      '<button type="submit" class="btn">Continuar</button></form>';
     mostrarModal(html);
   }
 
@@ -666,8 +665,6 @@
       seleccionar(id);
       return;
     }
-    var contacto = e.target.closest("[data-contacto]");
-    if (contacto) { toast("En el prototipo no se abre nada: acá se abriría " + contacto.getAttribute("data-contacto") + "."); return; }
     var enviar = e.target.closest("[data-enviar-ficha]");
     if (enviar) { modal.close(); enviarFicha(); return; }
     var login = e.target.closest("[data-login]");
@@ -705,6 +702,17 @@
     }
     if (red === "youtube") return "https://www.youtube.com/results?search_query=" + encodeURIComponent(v);
     return "https://www.google.com/search?q=" + encodeURIComponent(v + " " + (REDES[red] || ""));
+  }
+
+  // link de WhatsApp a partir de un teléfono argentino: (011) 15-1234-5678 → wa.me/5491112345678
+  function linkWhatsapp(tel) {
+    var d = String(tel || "").replace(/\D/g, "");
+    if (d.length < 8) return "";
+    if (d.indexOf("54") === 0 && d.length >= 12) d = d.slice(2);
+    d = d.replace(/^9/, "").replace(/^0/, "");
+    // se saca el 15 que va después del código de área (de 2 a 4 cifras) en los celulares
+    if (d.length === 12) d = d.replace(/^(\d{2,4}?)15(\d{6,8})$/, function (m, area, num) { return (area + num).length === 10 ? area + num : m; });
+    return "https://wa.me/549" + d;
   }
 
   function detalleHtml(o, opts) {
@@ -772,16 +780,12 @@
       var v = norm((o.redes || {})[k]).trim();
       return v && !/falta el dato|^no( tiene[n]?)?$|^-+$|^tienen?$/.test(v);
     });
-    html += '<section class="det-sec"><h3>Contacto y redes</h3>';
+    if (filas.length || redes.length) html += '<section class="det-sec"><h3>Contacto y redes</h3>';
     if (filas.length) {
       html += '<ul class="det-contacto">' + filas.map(function (f) {
         return '<li><span class="det-contacto-ico" aria-hidden="true">' + f[0] + '</span><span><small>' + f[1] + "</small>" + f[2] +
           (f[3] ? '<em class="det-contacto-nota">' + f[3] + "</em>" : "") + "</span></li>";
       }).join("") + "</ul>";
-    }
-    if (!veRed) {
-      html += '<p class="det-candado"><span aria-hidden="true">🔒</span> ' + (o.whatsappPublico ? "El correo lo ven" : "El WhatsApp y el correo los ven") +
-        " solo las organizaciones de la red. Si sos parte de una, tocá <strong>“Ingresar”</strong> con tu cuenta habilitada.</p>";
     }
     if (redes.length) {
       html += '<div class="det-redes">' + redes.map(function (k) {
@@ -789,7 +793,7 @@
           "<small>" + esc(REDES[k]) + "</small>" + esc(o.redes[k]) + ' <span class="det-red-flecha" aria-hidden="true">↗</span></a>';
       }).join("") + "</div>";
     }
-    html += "</section>";
+    if (filas.length || redes.length) html += "</section>";
 
     if (veDatosInternos() || opts.preview) html += bloqueInternoHtml(o);
 
@@ -799,8 +803,8 @@
       html += '<button type="button" class="btn btn-primary" data-enviar-ficha>Guardar y publicar</button>' +
         '<button type="button" class="btn" data-cerrar>Seguir editando</button>';
     } else {
-      if (verWa) html += '<button type="button" class="btn btn-primary" data-contacto="WhatsApp">💬 WhatsApp</button>';
-      if (rol !== "visitante") html += '<button type="button" class="btn" data-contacto="el correo">✉️ Escribir</button>';
+      if (verWa && linkWhatsapp(o.telefono)) html += '<a class="btn btn-primary" href="' + esc(linkWhatsapp(o.telefono)) + '" target="_blank" rel="noopener noreferrer">💬 WhatsApp</a>';
+      if (rol !== "visitante" && o.correo) html += '<a class="btn" href="mailto:' + esc(o.correo) + '">✉️ Escribir</a>';
       html += '<button type="button" class="btn" data-en-mapa="' + o.id + '">📍 Ver en el mapa</button>';
     }
     html += '</div><span class="det-fecha">Ficha actualizada el ' + fecha(o.actualizada || HOY) + "</span></footer>";
@@ -816,7 +820,6 @@
     }
     function conInfo(v, info) { return esc(v || "—") + (info ? "<br><small>" + esc(info) + "</small>" : ""); }
     return '<div class="det-sec det-coord"><h3>🔒 Solo para la coordinación</h3>' +
-      '<p class="card-text"><small>Lo ve solo la coordinación de la red. Ni las otras organizaciones ni los visitantes.</small></p>' +
       '<dl class="det-grid">' +
       "<div><dt>Quien responde</dt><dd>" + esc(o.referente || "—") + (o.referenteRol ? "<br><small>" + esc(o.referenteRol) + marcaInventado(o, "referenteRol") + "</small>" : "") + "</dd></div>" +
       "<div><dt>Espacio físico</dt><dd>" + conInfo(ESPACIOS[o.espacio], o.espacioInfo) + "</dd></div>" +
