@@ -21,7 +21,7 @@
     educadorxs: "Educadorxs", whatsappPublico: "Quién ve el WhatsApp", localidad: "Localidad", espacio: "Espacio físico",
     espacioInfo: "Espacio (detalle)", sueldos: "Sueldos", sueldosInfo: "Sueldos (detalle)", fondosPublicos: "Fondos públicos",
     fondosPublicosDetalle: "Fondos públicos (detalle)", financiamientoPrivado: "Financiamiento privado",
-    direccion: "Dirección", ubicacionPublica: "Ubicación para visitantes", ubicacionRed: "Ubicación para la red", lat: "Ubicación en el mapa",
+    lat: "Ubicación en el mapa",
     telefono: "Teléfono", correo: "Correo", redes: "Redes",
   };
 
@@ -37,6 +37,8 @@
   }
   window.RED_ORGS.forEach(function (o) {
     var copia = clone(o);
+    // ya no se pide dirección: cada casa se ubica solo por su localidad
+    copia.direccion = ""; copia.ubicacionPublica = "zona"; copia.ubicacionRed = "zona";
     copia.actividades = (copia.actividades || []).filter(function (k) { return ACTIVIDADES[k]; });
     copia.financiamientoPrivado = recibePrivado(copia);
     if (copia.estado === "pendiente") {
@@ -78,6 +80,59 @@
   function centroLocalidad(prov, nombre) {
     var l = localidadOficial(prov, nombre);
     return l ? { lat: l[1], lng: l[2] } : null;
+  }
+  /* Contorno de una localidad: se pide a OpenStreetMap (Nominatim) desde el navegador de quien usa la
+     página, una vez por localidad, y se guarda para no volver a pedirlo. Si no hay contorno, se usa un
+     círculo alrededor del centro de la localidad. */
+  var CONTORNOS = {};
+  function contornoLocalidad(prov, nombre) {
+    var clave = prov + "|" + norm(nombre);
+    if (CONTORNOS[clave]) return CONTORNOS[clave];
+    try {
+      var guardado = window.localStorage.getItem("cdp_contorno|" + clave);
+      if (guardado) return (CONTORNOS[clave] = Promise.resolve(JSON.parse(guardado)));
+    } catch (e) { /* sin almacenamiento */ }
+    var centro = centroLocalidad(prov, nombre);
+    var base = "https://nominatim.openstreetmap.org/search?format=jsonv2&polygon_geojson=1&polygon_threshold=0.0003&countrycodes=ar&limit=5&accept-language=es";
+    function buscar(params) {
+      return fetch(base + "&" + params)
+        .then(function (r) { return r.ok ? r.json() : []; })
+        .then(function (lista) {
+          return (lista || []).filter(function (x) {
+            if (!x.geojson || !/Polygon/.test(x.geojson.type)) return false;
+            // que quede cerca de la localidad elegida (evita homónimos de otra provincia)
+            return !centro || Math.abs(+x.lat - centro.lat) < 0.4 && Math.abs(+x.lon - centro.lng) < 0.4;
+          })[0] || null;
+        });
+    }
+    var q = encodeURIComponent;
+    var estado = prov === "Ciudad Autónoma de Buenos Aires" ? "Buenos Aires" : prov;
+    CONTORNOS[clave] = buscar("city=" + q(nombre) + "&state=" + q(estado) + "&country=Argentina")
+      .then(function (r) { return r || buscar("q=" + q(nombre + ", " + prov + ", Argentina")); })
+      .then(function (r) {
+        var geo = r ? r.geojson : null;
+        try { if (geo && JSON.stringify(geo).length < 300000) window.localStorage.setItem("cdp_contorno|" + clave, JSON.stringify(geo)); } catch (e) { /* sin lugar */ }
+        return geo;
+      })
+      .catch(function () { delete CONTORNOS[clave]; return null; });
+    return CONTORNOS[clave];
+  }
+  // dibuja el área de la localidad en una capa (contorno, o un círculo si no se encontró) y la encuadra
+  var ESTILO_AREA = { color: "#13739F", weight: 2.5, fillColor: "#63C2EB", fillOpacity: .25, interactive: false };
+  function dibujarArea(mapaX, capa, prov, nombre, centro, encuadrar) {
+    capa.clearLayers();
+    if (!nombre) return Promise.resolve(null);
+    var pedido = { prov: prov, nombre: nombre };
+    capa._pedido = pedido;
+    return contornoLocalidad(prov, nombre).then(function (geo) {
+      if (capa._pedido !== pedido) return null;   // mientras tanto eligieron otra localidad
+      var forma = geo ? L.geoJSON(geo, { style: function () { return ESTILO_AREA; } })
+        : centro ? L.circle([centro.lat, centro.lng], Object.assign({ radius: 2500, dashArray: "5 5" }, ESTILO_AREA)) : null;
+      if (!forma) return null;
+      forma.addTo(capa);
+      if (encuadrar) mapaX.fitBounds(forma.getBounds(), { padding: [20, 20], maxZoom: 14 });
+      return { forma: forma, exacto: !!geo };
+    });
   }
   function llenarLocalidades(idLista, prov) {
     $(idLista).innerHTML = (LOC_AR[prov] ? LOC_AR[prov].l : []).map(function (l) { return '<option value="' + esc(l[0]) + '"></option>'; }).join("");
@@ -362,6 +417,7 @@
   var mapa = null;
   var cluster = null;
   var zonas = null;
+  var areaSel = null;   // área de la localidad de la casa elegida
   var marcadores = {};
   // Mapa base Argenmap del Instituto Geográfico Nacional: gratuito, sin API key y con la
   // toponimia oficial argentina (p. ej. "Islas Malvinas"). Es un servicio TMS: {-y} invierte la fila.
@@ -391,6 +447,7 @@
     L.tileLayer(TILE_URL, { attribution: TILE_ATTR, minZoom: 3, maxZoom: 18 }).addTo(mapa);
     mapa.setView([-35.5, -63.5], 4);
     zonas = L.layerGroup().addTo(mapa);
+    areaSel = L.layerGroup().addTo(mapa);
     cluster = L.markerClusterGroup({
       showCoverageOnHover: false,
       maxClusterRadius: 45,
@@ -426,13 +483,8 @@
     });
   }
 
-  // ¿quien está mirando puede ver la dirección exacta de esta organización?
-  // (en la versión real lo decide el servidor: a quien no puede verla no le manda las coordenadas)
-  function veExacta(o) {
-    if (rol === "coord") return true;
-    if (rol === "org" && sesion && o.id === sesion.orgId) return true;
-    return (rol === "org" ? o.ubicacionRed : o.ubicacionPublica) === "exacta";
-  }
+  // ya no se muestran direcciones exactas a nadie: cada casa aparece en la zona de su localidad
+  function veExacta() { return false; }
   // si no puede verla, el punto se corre al centro de su localidad (con un pequeño desplazamiento propio)
   function posVisible(o) {
     if (veExacta(o)) return { lat: o.lat, lng: o.lng };
@@ -476,6 +528,7 @@
     document.querySelectorAll(".org-card").forEach(function (c) {
       c.classList.toggle("is-selected", c.getAttribute("data-id") === id);
     });
+    if (areaSel) dibujarArea(mapa, areaSel, o.provincia, o.localidad, centroLocalidad(o.provincia, o.localidad), false);
     if (opts.desdeMapa) {
       var card = document.querySelector('.org-card[data-id="' + id + '"]');
       if (card && window.innerWidth > 980) card.scrollIntoView({ block: "nearest", behavior: "smooth" });
@@ -527,17 +580,7 @@
   function detalleHtml(o, opts) {
     opts = opts || {};
     var ubic;
-    if (opts.preview) {
-      var txt = { zona: "solo la zona", exacta: "la dirección exacta" };
-      ubic = (o.direccion ? esc(o.direccion) + ", " : "") + esc(o.localidad) +
-        "<br><small>Visitantes ven " + txt[o.ubicacionPublica] + "; la red ve " + txt[o.ubicacionRed] + ".</small>";
-    } else if (veExacta(o) && o.direccion) {
-      ubic = esc(o.direccion) + ", " + esc(o.localidad);
-    } else if (rol === "visitante" && o.ubicacionRed === "exacta") {
-      ubic = "Zona de " + esc(o.localidad) + "<br><small>La dirección la ven solo las organizaciones de la red.</small>";
-    } else {
-      ubic = "Zona de " + esc(o.localidad) + " (dirección reservada)";
-    }
+    ubic = "Zona de " + esc(o.localidad) + ", " + esc(o.provincia);
     var html = '<button type="button" class="modal-close" data-cerrar aria-label="Cerrar">✕</button>';
     if (opts.preview) html += '<span class="preview-flag">Vista previa · así se verá en el mapa</span>';
     html += '<div class="det-head"><div class="org-icon" aria-hidden="true">' + tipoIcono(o) + "</div>" +
@@ -945,9 +988,8 @@
 
   /* ---------------- ficha: alta / mi organización ---------------- */
   var mapaFicha = null;
-  var pinFicha = null;
+  var areaFicha = null;
   var fichaPos = null;
-  var fichaPinManual = false;   // tocaron el mapa: elegir otra localidad ya no mueve el punto
 
   function initFormFicha() {
     ["oProvincia", "aProvincia"].forEach(function (id) {
@@ -986,25 +1028,15 @@
       llenarLocalidades("listaLocalidades", this.value);
       set("oLocalidad", "");
       fichaPos = null;
-      fichaPinManual = false;
-      moverPinFicha();
-      var p = LOC_AR[this.value];
-      if (p && mapaFicha) mapaFicha.setView(p.c, 7);
-      $("mapaFichaHint").textContent = "Elegí la localidad y después tocá el mapa para ajustar el punto.";
+      mostrarAreaFicha();
+      $("mapaFichaHint").textContent = "Elegí la localidad: el mapa marca su área.";
     });
     $("oLocalidad").addEventListener("change", function () {
       var prov = $("oProvincia").value;
       var oficial = localidadOficial(prov, this.value);
       if (oficial) this.value = oficial[0];
-      var centro = centroLocalidad(prov, this.value);
-      if (centro) $("mapaFicha").removeAttribute("aria-invalid");
-      if (fichaPinManual) return;
-      fichaPos = centro;
-      moverPinFicha();
-      if (centro && mapaFicha) mapaFicha.setView([centro.lat, centro.lng], 13);
-      $("mapaFichaHint").textContent = centro || !this.value.trim()
-        ? "Elegí la localidad y después tocá el mapa para ajustar el punto."
-        : "Esa localidad no está en la lista: tocá el mapa para marcar dónde están.";
+      fichaPos = centroLocalidad(prov, this.value);
+      mostrarAreaFicha();
     });
     $("formFicha").addEventListener("submit", function (e) { e.preventDefault(); enviarFicha(); });
     $("btnVistaPrevia").addEventListener("click", function () {
@@ -1021,44 +1053,39 @@
   function initMapaFicha() {
     if (typeof L === "undefined") return;
     if (!mapaFicha) {
-      mapaFicha = L.map("mapaFicha", { scrollWheelZoom: false });
+      // solo una vista: no se arrastra, no se hace zoom ni se marca nada; se acomoda sola a la localidad
+      mapaFicha = L.map("mapaFicha", { zoomControl: false, dragging: false, scrollWheelZoom: false, doubleClickZoom: false,
+        touchZoom: false, boxZoom: false, keyboard: false, tap: false });
       L.tileLayer(TILE_URL, { attribution: TILE_ATTR, minZoom: 3, maxZoom: 18 }).addTo(mapaFicha);
-      mapaFicha.on("click", function (e) {
-        fichaPos = { lat: +e.latlng.lat.toFixed(5), lng: +e.latlng.lng.toFixed(5) };
-        fichaPinManual = true;
-        $("mapaFicha").removeAttribute("aria-invalid");
-        moverPinFicha();
-        $("mapaFichaHint").textContent = "Punto marcado. Podés tocar de nuevo para corregirlo.";
-      });
+      areaFicha = L.layerGroup().addTo(mapaFicha);
     }
     setTimeout(function () {
       mapaFicha.invalidateSize();
-      if (fichaPos) mapaFicha.setView([fichaPos.lat, fichaPos.lng], 13);
-      else mapaFicha.setView([-35.5, -63.5], 4);
-      moverPinFicha();
+      mostrarAreaFicha();
     }, 0);
   }
 
-  function moverPinFicha() {
+  // pinta en el mapa de la ficha el área de la localidad elegida y la encuadra
+  function mostrarAreaFicha() {
     if (!mapaFicha) return;
-    if (!fichaPos) { if (pinFicha) { mapaFicha.removeLayer(pinFicha); pinFicha = null; } return; }
-    var icon = iconoPin({ tipos: marcados($("formFicha"), "tipos") }, true);
-    if (!pinFicha) pinFicha = L.marker([fichaPos.lat, fichaPos.lng], { icon: icon, keyboard: false }).addTo(mapaFicha);
-    else pinFicha.setLatLng([fichaPos.lat, fichaPos.lng]).setIcon(icon);
+    var prov = $("oProvincia").value, loc = $("oLocalidad").value.trim();
+    var centro = centroLocalidad(prov, loc);
+    if (!loc) {
+      areaFicha.clearLayers();
+      var p = LOC_AR[prov];
+      if (p) mapaFicha.setView(p.c, 6); else mapaFicha.setView([-38.5, -63.5], 4);
+      return;
+    }
+    if (centro) mapaFicha.setView([centro.lat, centro.lng], 12);
+    $("mapaFichaHint").textContent = "Buscando el área de " + loc + "…";
+    dibujarArea(mapaFicha, areaFicha, prov, loc, centro, true).then(function (r) {
+      if ($("oLocalidad").value.trim() !== loc) return;
+      if (!fichaPos && r) { var c = r.forma.getBounds().getCenter(); fichaPos = { lat: +c.lat.toFixed(5), lng: +c.lng.toFixed(5) }; }
+      $("mapaFichaHint").textContent = !r ? "No encontramos esa localidad. Elegila de la lista."
+        : r.exacto ? "En el mapa se va a ver esta zona: la localidad de " + loc + ". No se muestra la dirección."
+        : "No encontramos el contorno exacto de " + loc + ": se va a mostrar la zona alrededor de su centro.";
+    });
   }
-  $("oTipos").addEventListener("change", moverPinFicha);
-
-  // si los visitantes ven la dirección exacta, las organizaciones de la red también
-  function ajustarVisibilidad() {
-    var f = $("formFicha");
-    var publicaExacta = f.querySelector('input[name="oVisPublica"]:checked').value === "exacta";
-    var redZona = f.querySelector('input[name="oVisRed"][value="zona"]');
-    if (publicaExacta) f.querySelector('input[name="oVisRed"][value="exacta"]').checked = true;
-    redZona.disabled = publicaExacta;
-  }
-  $("formFicha").addEventListener("change", function (e) {
-    if (e.target.name === "oVisPublica" || e.target.name === "oVisRed") ajustarVisibilidad();
-  });
 
   function set(id, v) { $(id).value = v == null ? "" : v; }
   function totalEducadorxs() {
@@ -1100,7 +1127,7 @@
     $("fichaTitulo").textContent = o.nombre;
     set("oNombre", o.nombre); marcar(f, "tipos", o.tipos); set("oTipoOtro", o.tipoOtro); set("oReferente", o.referente);
     set("oReferenteRol", o.referenteRol); set("oPersoneria", o.personeria); set("oPersoneriaDetalle", o.personeriaDetalle);
-    set("oDescripcion", o.descripcion); set("oProvincia", o.provincia); llenarLocalidades("listaLocalidades", o.provincia); set("oLocalidad", o.localidad); set("oDireccion", o.direccion);
+    set("oDescripcion", o.descripcion); set("oProvincia", o.provincia); llenarLocalidades("listaLocalidades", o.provincia); set("oLocalidad", o.localidad);
     set("oTelefono", o.telefono); set("oCorreo", o.correo);
     var p = o.participantes || {}, ed = o.educadorxs || {};
     set("oNinxs", p.ninxs); set("oJovenes", p.jovenes); set("oAdultxs", p.adultxs);
@@ -1114,11 +1141,7 @@
     f.querySelectorAll('input[name="oPrivado"]').forEach(function (r) { r.checked = r.value === o.financiamientoPrivado; });
     sincronizarNegativa($("oFondosPublicos"));
     mostrarOtros();
-    f.querySelector('input[name="oVisPublica"][value="' + (o.ubicacionPublica === "exacta" ? "exacta" : "zona") + '"]').checked = true;
-    f.querySelector('input[name="oVisRed"][value="' + (o.ubicacionRed === "exacta" ? "exacta" : "zona") + '"]').checked = true;
-    ajustarVisibilidad();
-    fichaPos = { lat: o.lat, lng: o.lng };
-    fichaPinManual = true;
+    fichaPos = centroLocalidad(o.provincia, o.localidad) || { lat: o.lat, lng: o.lng };
     var inventados = (o.inventados || []).map(function (k) { return CAMPOS_LABEL[k]; }).filter(Boolean);
     $("fichaInventados").hidden = !inventados.length && !o.ficticia;
     $("fichaInventados").textContent = o.ficticia ? "Esta es una organización ficticia, de ejemplo: todos sus datos son inventados."
@@ -1127,8 +1150,7 @@
     estado.hidden = false;
     estado.innerHTML = "✅ Tu ficha está <strong>publicada</strong> en el mapa. Última actualización: " + fecha(o.actualizada) +
       ". Estás editando con <strong>" + esc(sesion.email) + "</strong>.";
-    $("mapaFichaHint").textContent = "Elegí la localidad y después tocá el mapa para ajustar el punto.";
-    moverPinFicha();
+    mostrarAreaFicha();
   }
 
   function leerFicha() {
@@ -1152,9 +1174,7 @@
       educadorxs: { total: totalEducadorxs() || "", mujeres: num("oEducMujeres"), varones: num("oEducVarones"), otrxs: num("oEducOtrxs") },
       localidad: loc,
       provincia: $("oProvincia").value,
-      direccion: $("oDireccion").value.trim(),
-      ubicacionPublica: f.querySelector('input[name="oVisPublica"]:checked').value,
-      ubicacionRed: f.querySelector('input[name="oVisRed"]:checked').value,
+      direccion: "", ubicacionPublica: "zona", ubicacionRed: "zona",
       lat: pos.lat, lng: pos.lng,
       telefono: $("oTelefono").value.trim(),
       correo: $("oCorreo").value.trim(),
@@ -1173,17 +1193,14 @@
   function validarFicha(d) {
     var faltan = [];
     [["oNombre", d.nombre], ["oTipos", d.tipos.length], ["oReferente", d.referente],
-      ["oProvincia", d.provincia], ["oLocalidad", d.localidad], ["mapaFicha", d.lat != null], ["oTelefono", d.telefono]].concat(d.tipos.indexOf("otro") !== -1 ? [["oTipoOtro", d.tipoOtro]] : []).forEach(function (p) {
+      ["oProvincia", d.provincia], ["oLocalidad", d.localidad && d.lat != null], ["oTelefono", d.telefono]].concat(d.tipos.indexOf("otro") !== -1 ? [["oTipoOtro", d.tipoOtro]] : []).forEach(function (p) {
       if (!p[1]) { $(p[0]).setAttribute("aria-invalid", "true"); faltan.push(p[0]); }
       else $(p[0]).removeAttribute("aria-invalid");
     });
     var err = $("fichaError");
-    var pideDireccion = (d.ubicacionPublica === "exacta" || d.ubicacionRed === "exacta") && !d.direccion;
-    if (pideDireccion) { $("oDireccion").setAttribute("aria-invalid", "true"); faltan.push("oDireccion"); }
-    else $("oDireccion").removeAttribute("aria-invalid");
     if (faltan.length) {
-      err.textContent = pideDireccion && faltan.length === 1
-        ? "Elegiste mostrar la dirección exacta: completá el campo Dirección."
+      err.textContent = faltan.length === 1 && faltan[0] === "oLocalidad" && d.localidad
+        ? "No encontramos esa localidad: elegila de la lista."
         : "Completá los campos marcados con * (" + faltan.length + " sin completar).";
       err.hidden = false;
       $(faltan[0]).focus();

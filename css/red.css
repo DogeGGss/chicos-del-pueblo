@@ -390,3 +390,4 @@ table.roles, table.cuentas{ width:100%; border-collapse:collapse; font-size:.88r
 @media (max-width:640px){
   .grid-4{ grid-template-columns:repeat(2, minmax(0,1fr)); }
 }
+.mapa--vista{ cursor:default; }

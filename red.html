@@ -5,15 +5,15 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Mapa de la red · Chicxs del Pueblo</title>
 <meta name="description" content="Prototipo: directorio y mapa de las organizaciones de lxs Chicxs del Pueblo, con una agenda de convocatorias entre ellas.">
-<script src="js/tema.js?v=32"></script>
+<script src="js/tema.js?v=33"></script>
 <link rel="icon" href="img/logo-chicxs.png" type="image/png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;700;800&family=Open+Sans:ital,wght@0,400;0,600;0,700;1,400&family=Permanent+Marker&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="vendor/leaflet/leaflet.css">
 <link rel="stylesheet" href="vendor/markercluster/MarkerCluster.css">
-<link rel="stylesheet" href="css/marca.css?v=32">
-<link rel="stylesheet" href="css/red.css?v=32">
+<link rel="stylesheet" href="css/marca.css?v=33">
+<link rel="stylesheet" href="css/red.css?v=33">
 </head>
 <body data-app>
 
@@ -235,36 +235,12 @@
               <span class="field-label">Localidad *</span>
               <input id="oLocalidad" class="field-control" list="listaLocalidades" maxlength="60" autocomplete="off" required placeholder="Escribí y elegí de la lista">
               <datalist id="listaLocalidades"></datalist>
-              <span class="field-hint">¿No aparece? Escribila igual y marcá el punto en el mapa.</span>
-            </label>
-            <label class="field col-2">
-              <span class="field-label">Dirección</span>
-              <input id="oDireccion" class="field-control" maxlength="80" placeholder="Calle y número (obligatoria si se muestra exacta)">
+              <span class="field-hint">Escribila y elegila de la lista.</span>
             </label>
             <div class="field col-2">
-              <span class="field-label">¿Qué ubicación se muestra?</span>
-              <div class="visibilidad">
-                <div class="vis-fila">
-                  <span class="vis-quien">👀 Visitantes <small>(cualquier persona)</small></span>
-                  <div class="seg" role="radiogroup" aria-label="Qué ven los visitantes">
-                    <label><input type="radio" name="oVisPublica" value="zona" checked><span>Solo la zona aproximada</span></label>
-                    <label><input type="radio" name="oVisPublica" value="exacta"><span>La dirección exacta</span></label>
-                  </div>
-                </div>
-                <div class="vis-fila">
-                  <span class="vis-quien">🤝 Organizaciones de la red</span>
-                  <div class="seg" role="radiogroup" aria-label="Qué ven las organizaciones de la red">
-                    <label><input type="radio" name="oVisRed" value="zona" checked><span>Solo la zona aproximada</span></label>
-                    <label><input type="radio" name="oVisRed" value="exacta"><span>La dirección exacta</span></label>
-                  </div>
-                </div>
-              </div>
-              <span class="field-hint" id="visHint">Si por alguna razón no quieren compartir la dirección, no hace falta completarla. Para cuidar a lxs chicxs, recomendamos mostrar solo la zona si son un hogar convivencial. Si los visitantes ven la dirección, la red también la ve.</span>
-            </div>
-            <div class="field col-2">
-              <span class="field-label">Marcá el lugar en el mapa</span>
-              <div id="mapaFicha" class="mapa mapa--ficha" role="region" aria-label="Mapa para marcar la ubicación"></div>
-              <span class="field-hint" id="mapaFichaHint">Elegí la localidad y después tocá el mapa para ajustar el punto.</span>
+              <span class="field-label">Zona donde están</span>
+              <div id="mapaFicha" class="mapa mapa--ficha mapa--vista" role="img" aria-label="Mapa con el área de la localidad elegida"></div>
+              <span class="field-hint" id="mapaFichaHint">Elegí la provincia y la localidad: el mapa marca su área. Para cuidar a lxs chicxs, no se pide la dirección: en el mapa se muestra solo la localidad.</span>
             </div>
           </div>
         </fieldset>
@@ -513,9 +489,9 @@
 
 <script src="vendor/leaflet/leaflet.js"></script>
 <script src="vendor/markercluster/leaflet.markercluster.js"></script>
-<script src="js/sesion.js?v=32"></script>
-<script src="js/red-localidades.js?v=32"></script>
-<script src="js/red-datos.js?v=32"></script>
-<script src="js/red.js?v=32"></script>
+<script src="js/sesion.js?v=33"></script>
+<script src="js/red-localidades.js?v=33"></script>
+<script src="js/red-datos.js?v=33"></script>
+<script src="js/red.js?v=33"></script>
 </body>
 </html>
