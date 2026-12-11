@@ -16,12 +16,11 @@
   var MESES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
   var CAMPOS_LABEL = {
     nombre: "Nombre", provincia: "Provincia", tipos: "Tipos", tipoOtro: "Tipo (otro)", personeria: "Personería", personeriaDetalle: "Personería (detalle)",
-    referente: "Referente", referenteRol: "Rol del referente", descripcion: "Descripción", horarios: "Horarios",
+    referente: "Referente", referenteRol: "Rol del referente", descripcion: "Descripción",
     actividades: "Actividades", actividadesOtras: "Otras actividades", participantes: "Personas que participan",
-    alcance: "Alcance", educadorxs: "Educadorxs", whatsappPublico: "Quién ve el WhatsApp", localidad: "Localidad",
-    actividadesNuevas: "Actividades nuevas", actividadesBaja: "Actividades dadas de baja", espacio: "Espacio físico",
+    educadorxs: "Educadorxs", whatsappPublico: "Quién ve el WhatsApp", localidad: "Localidad", espacio: "Espacio físico",
     espacioInfo: "Espacio (detalle)", sueldos: "Sueldos", sueldosInfo: "Sueldos (detalle)", fondosPublicos: "Fondos públicos",
-    fondosPublicosDetalle: "Fondos públicos (detalle)", fondosPrivados: "Fondos privados", fondosPrivadosDetalle: "Fondos privados (detalle)",
+    fondosPublicosDetalle: "Fondos públicos (detalle)", financiamientoPrivado: "Financiamiento privado",
     direccion: "Dirección", ubicacionPublica: "Ubicación para visitantes", ubicacionRed: "Ubicación para la red", lat: "Ubicación en el mapa",
     telefono: "Teléfono", correo: "Correo", redes: "Redes",
   };
@@ -29,8 +28,17 @@
   /* ---------------- estado ---------------- */
   var orgs = [];
   var solicitudes = [];   // pedidos de acceso de organizaciones que quieren sumarse
+  // financiamiento privado: ahora es solo sí o no (los datos viejos traían de dónde provenía)
+  function recibePrivado(o) {
+    if (o.financiamientoPrivado) return o.financiamientoPrivado;
+    var f = o.fondosPrivados || [];
+    if (f.some(function (k) { return k !== "ninguno"; })) return "si";
+    return f.indexOf("ninguno") !== -1 ? "no" : "";
+  }
   window.RED_ORGS.forEach(function (o) {
     var copia = clone(o);
+    copia.actividades = (copia.actividades || []).filter(function (k) { return ACTIVIDADES[k]; });
+    copia.financiamientoPrivado = recibePrivado(copia);
     if (copia.estado === "pendiente") {
       solicitudes.push({ id: "sol-" + copia.id, datos: copia, email: copia.emailSolicitud,
         mensaje: copia.mensaje, fecha: copia.actualizada });
@@ -93,8 +101,8 @@
   }
   function tipoIcono(o) { return o ? (TIPOS[(o.tipos || [])[0]] || TIPOS.otro).icono : "📍"; }
   function totalPersonas(p) { p = p || {}; return (+p.ninxs || 0) + (+p.jovenes || 0) + (+p.adultxs || 0); }
-  // los datos internos del cuestionario los ve toda cuenta de la red que ingresó (organizaciones y coordinación), nunca los visitantes
-  function veDatosRed() { return rol !== "visitante"; }
+  // los datos internos del cuestionario los ve solo la coordinación (ni las otras organizaciones ni los visitantes)
+  function veDatosInternos() { return rol === "coord"; }
   function plural(n, uno, varios) { return n + " " + (n === 1 ? uno : varios); }
   function orgById(id) {
     for (var i = 0; i < orgs.length; i++) if (orgs[i].id === id) return orgs[i];
@@ -302,7 +310,7 @@
     var tiposOn = Object.keys(filtro.tipos);
     if (tiposOn.length && !(o.tipos || []).some(function (k) { return filtro.tipos[k]; })) return false;
     if (filtro.q) {
-      var blob = norm([o.nombre, o.localidad, o.provincia, o.descripcion, rol !== "visitante" ? o.referente : "", tipoLabel(o),
+      var blob = norm([o.nombre, o.localidad, o.provincia, o.descripcion, rol === "coord" ? o.referente : "", tipoLabel(o),
         (o.actividades || []).map(function (k) { return ACTIVIDADES[k]; }).join(" "), o.actividadesOtras || ""].join(" "));
       var palabras = norm(filtro.q).split(/\s+/).filter(Boolean);
       for (var i = 0; i < palabras.length; i++) if (blob.indexOf(palabras[i]) === -1) return false;
@@ -544,10 +552,8 @@
     var pers = PERSONERIAS[o.personeria] ? esc(PERSONERIAS[o.personeria]) + (o.personeriaDetalle ? " (" + esc(o.personeriaDetalle) + ")" : "") : "—";
     html += '<dl class="det-grid">' +
       "<div><dt>Ubicación</dt><dd>" + ubic + (marcaInventado(o, "lat") ? "<br><small>Punto del mapa" + marcaInventado(o, "lat") + "</small>" : "") + "</dd></div>" +
-      "<div><dt>Días y horarios</dt><dd>" + esc(o.horarios || "—") + marcaInventado(o, "horarios") + "</dd></div>" +
       "<div><dt>Personas que participan</dt><dd>" + personas + marcaInventado(o, "participantes") + "</dd></div>" +
       "<div><dt>Educadorxs</dt><dd>" + educ + marcaInventado(o, "educadorxs") + "</dd></div>" +
-      "<div><dt>Alcance</dt><dd>" + esc(ALCANCES[o.alcance] || "—") + "</dd></div>" +
       "<div><dt>Personería jurídica</dt><dd>" + pers + marcaInventado(o, "personeria") + "</dd></div>" +
       "<div><dt>Ficha actualizada</dt><dd>" + fecha(o.actualizada || HOY) + "</dd></div>" +
       "</dl>";
@@ -581,7 +587,7 @@
     }
     if (redesTxt) html += '<div class="redes-lista">' + redesTxt + "</div>";
     html += "</div>";
-    if (veDatosRed() || opts.preview) html += bloqueRedHtml(o);
+    if (veDatosInternos() || opts.preview) html += bloqueInternoHtml(o);
     html += '<div class="det-actions">';
     if (opts.preview) {
       html += '<button type="button" class="btn btn-primary" data-enviar-ficha>Guardar y publicar</button>' +
@@ -597,24 +603,22 @@
     return html;
   }
 
-  // datos internos del cuestionario: no se publican, los ven solo las cuentas de la red
-  function bloqueRedHtml(o) {
+  // datos internos del cuestionario: no se publican, los ve solo la coordinación
+  function bloqueInternoHtml(o) {
     function lista(keys, dic, detalle) {
       var t = (keys || []).map(function (k) { return dic[k]; }).filter(Boolean).join(", ");
       if (detalle) t += (t ? ". " : "") + detalle;
       return esc(t || "—");
     }
     function conInfo(v, info) { return esc(v || "—") + (info ? "<br><small>" + esc(info) + "</small>" : ""); }
-    return '<div class="det-sec det-coord"><h3>🔒 Solo para la red</h3>' +
-      '<p class="card-text"><small>Lo ven solo las organizaciones que ingresan con su cuenta. Los visitantes no.</small></p>' +
+    return '<div class="det-sec det-coord"><h3>🔒 Solo para la coordinación</h3>' +
+      '<p class="card-text"><small>Lo ve solo la coordinación de la red. Ni las otras organizaciones ni los visitantes.</small></p>' +
       '<dl class="det-grid">' +
       "<div><dt>Quien responde</dt><dd>" + esc(o.referente || "—") + (o.referenteRol ? "<br><small>" + esc(o.referenteRol) + marcaInventado(o, "referenteRol") + "</small>" : "") + "</dd></div>" +
-      "<div><dt>Actividades nuevas</dt><dd>" + esc(o.actividadesNuevas || "No") + marcaInventado(o, "actividadesNuevas") + "</dd></div>" +
-      "<div><dt>Actividades dadas de baja</dt><dd>" + esc(o.actividadesBaja || "No") + marcaInventado(o, "actividadesBaja") + "</dd></div>" +
       "<div><dt>Espacio físico</dt><dd>" + conInfo(ESPACIOS[o.espacio], o.espacioInfo) + "</dd></div>" +
       "<div><dt>Educadorxs con sueldo</dt><dd>" + conInfo(SUELDOS[o.sueldos], o.sueldosInfo) + "</dd></div>" +
       "<div><dt>Fondos públicos</dt><dd>" + lista(o.fondosPublicos, FONDOS_PUBLICOS, o.fondosPublicosDetalle) + marcaInventado(o, "fondosPublicos") + "</dd></div>" +
-      "<div><dt>Financiamiento privado</dt><dd>" + lista(o.fondosPrivados, FONDOS_PRIVADOS, o.fondosPrivadosDetalle) + marcaInventado(o, "fondosPrivados") + "</dd></div>" +
+      "<div><dt>Financiamiento privado</dt><dd>" + ({ si: "Sí", no: "No" }[o.financiamientoPrivado] || "—") + marcaInventado(o, "fondosPrivados") + "</dd></div>" +
       "</dl></div>";
   }
 
@@ -959,7 +963,6 @@
       }).join("");
     }
     opciones("oPersoneria", PERSONERIAS, "Elegí…");
-    opciones("oAlcance", ALCANCES, "Elegí…");
     opciones("oEspacio", ESPACIOS, "Elegí…");
     opciones("oSueldos", SUELDOS, "Elegí…");
     var etiquetasTipo = {};
@@ -968,16 +971,13 @@
     chips("aTipos", "aTipos", etiquetasTipo);
     chips("oActividades", "actividades", ACTIVIDADES);
     chips("oFondosPublicos", "fondosPublicos", FONDOS_PUBLICOS);
-    chips("oFondosPrivados", "fondosPrivados", FONDOS_PRIVADOS);
     $("oRedes").innerHTML = Object.keys(REDES).map(function (k) {
       return '<label class="field"><span class="field-hint">' + esc(REDES[k]) + '</span><input class="field-control" data-red="' + k + '" maxlength="80" placeholder="' +
         (k === "web" ? "www…" : k === "facebook" ? "Nombre de la página" : "@usuario o link") + '"></label>';
     }).join("");
     ["oNinxs", "oJovenes", "oAdultxs", "oEducMujeres", "oEducVarones", "oEducOtrxs"].forEach(function (id) { $(id).addEventListener("input", actualizarTotal); });
     $("oTipos").addEventListener("change", mostrarOtros);
-    ["oFondosPublicos", "oFondosPrivados"].forEach(function (id) {
-      $(id).addEventListener("change", function () { sincronizarNegativa(this); });
-    });
+    $("oFondosPublicos").addEventListener("change", function () { sincronizarNegativa(this); });
     $("oPersoneria").addEventListener("change", mostrarOtros);
     $("oProvincia").addEventListener("change", function () {
       llenarLocalidades("listaLocalidades", this.value);
@@ -1097,21 +1097,19 @@
     $("fichaTitulo").textContent = o.nombre;
     set("oNombre", o.nombre); marcar(f, "tipos", o.tipos); set("oTipoOtro", o.tipoOtro); set("oReferente", o.referente);
     set("oReferenteRol", o.referenteRol); set("oPersoneria", o.personeria); set("oPersoneriaDetalle", o.personeriaDetalle);
-    set("oDescripcion", o.descripcion); set("oHorarios", o.horarios); set("oProvincia", o.provincia); llenarLocalidades("listaLocalidades", o.provincia); set("oLocalidad", o.localidad); set("oDireccion", o.direccion);
+    set("oDescripcion", o.descripcion); set("oProvincia", o.provincia); llenarLocalidades("listaLocalidades", o.provincia); set("oLocalidad", o.localidad); set("oDireccion", o.direccion);
     set("oTelefono", o.telefono); set("oCorreo", o.correo);
     var p = o.participantes || {}, ed = o.educadorxs || {};
     set("oNinxs", p.ninxs); set("oJovenes", p.jovenes); set("oAdultxs", p.adultxs);
     set("oEducMujeres", ed.mujeres); set("oEducVarones", ed.varones); set("oEducOtrxs", ed.otrxs); actualizarTotal();
-    set("oAlcance", o.alcance); set("oActividadesOtras", o.actividadesOtras);
+    set("oActividadesOtras", o.actividadesOtras);
     marcar(f, "actividades", o.actividades);
     f.querySelectorAll("[data-red]").forEach(function (inp) { inp.value = (o.redes || {})[inp.getAttribute("data-red")] || ""; });
     f.querySelector('input[name="oWaVis"][value="' + (o.whatsappPublico ? "publico" : "red") + '"]').checked = true;
-    set("oActNuevas", o.actividadesNuevas); set("oActBaja", o.actividadesBaja);
     set("oEspacio", o.espacio); set("oEspacioInfo", o.espacioInfo); set("oSueldos", o.sueldos); set("oSueldosInfo", o.sueldosInfo);
     marcar(f, "fondosPublicos", o.fondosPublicos); set("oFondosPublicosDetalle", o.fondosPublicosDetalle);
-    marcar(f, "fondosPrivados", o.fondosPrivados); set("oFondosPrivadosDetalle", o.fondosPrivadosDetalle);
+    f.querySelectorAll('input[name="oPrivado"]').forEach(function (r) { r.checked = r.value === o.financiamientoPrivado; });
     sincronizarNegativa($("oFondosPublicos"));
-    sincronizarNegativa($("oFondosPrivados"));
     mostrarOtros();
     f.querySelector('input[name="oVisPublica"][value="' + (o.ubicacionPublica === "exacta" ? "exacta" : "zona") + '"]').checked = true;
     f.querySelector('input[name="oVisRed"][value="' + (o.ubicacionRed === "exacta" ? "exacta" : "zona") + '"]').checked = true;
@@ -1145,11 +1143,9 @@
       referente: $("oReferente").value.trim(),
       referenteRol: $("oReferenteRol").value.trim(),
       descripcion: $("oDescripcion").value.trim(),
-      horarios: $("oHorarios").value.trim(),
       actividades: marcados(f, "actividades"),
       actividadesOtras: $("oActividadesOtras").value.trim(),
       participantes: { ninxs: num("oNinxs"), jovenes: num("oJovenes"), adultxs: num("oAdultxs") },
-      alcance: $("oAlcance").value,
       educadorxs: { total: totalEducadorxs() || "", mujeres: num("oEducMujeres"), varones: num("oEducVarones"), otrxs: num("oEducOtrxs") },
       localidad: loc,
       provincia: $("oProvincia").value,
@@ -1163,12 +1159,10 @@
       redes: Array.prototype.reduce.call(f.querySelectorAll("[data-red]"), function (acc, inp) {
         acc[inp.getAttribute("data-red")] = inp.value.trim(); return acc;
       }, {}),
-      actividadesNuevas: $("oActNuevas").value.trim(),
-      actividadesBaja: $("oActBaja").value.trim(),
       espacio: $("oEspacio").value, espacioInfo: $("oEspacioInfo").value.trim(),
       sueldos: $("oSueldos").value, sueldosInfo: $("oSueldosInfo").value.trim(),
       fondosPublicos: marcados(f, "fondosPublicos"), fondosPublicosDetalle: $("oFondosPublicosDetalle").value.trim(),
-      fondosPrivados: marcados(f, "fondosPrivados"), fondosPrivadosDetalle: $("oFondosPrivadosDetalle").value.trim(),
+      financiamientoPrivado: (f.querySelector('input[name="oPrivado"]:checked') || {}).value || "",
       actualizada: HOY,
     };
   }
@@ -1339,13 +1333,13 @@
       var loc = centroLocalidad(d.provincia, d.localidad) || { lat: c[0], lng: c[1] };
       nOrg += 1;
       var nueva = Object.assign({
-        horarios: "", direccion: "", telefono: "",
+        direccion: "", telefono: "",
         tipoOtro: "", personeria: "", personeriaDetalle: "", referenteRol: "", actividades: [], actividadesOtras: "",
-        participantes: { ninxs: "", jovenes: "", adultxs: "" }, alcance: "", whatsappPublico: false,
+        participantes: { ninxs: "", jovenes: "", adultxs: "" }, whatsappPublico: false,
         educadorxs: { total: "", mujeres: "", varones: "", otrxs: "" },
         redes: { facebook: "", instagram: "", waCanal: "", youtube: "", web: "", otra: "" },
-        actividadesNuevas: "", actividadesBaja: "", espacio: "", espacioInfo: "", sueldos: "", sueldosInfo: "",
-        fondosPublicos: [], fondosPublicosDetalle: "", fondosPrivados: [], fondosPrivadosDetalle: "",
+        espacio: "", espacioInfo: "", sueldos: "", sueldosInfo: "",
+        fondosPublicos: [], fondosPublicosDetalle: "", financiamientoPrivado: "",
         lat: +(loc.lat + Math.sin(nOrg) * 0.015).toFixed(5), lng: +(loc.lng + Math.cos(nOrg) * 0.02).toFixed(5),
         ubicacionPublica: "zona", ubicacionRed: "zona",
       }, clone(d), { id: "org-" + nOrg, estado: "aprobada", actualizada: HOY, correo: d.correo || s.email });

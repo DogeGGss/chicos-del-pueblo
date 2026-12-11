@@ -31,8 +31,7 @@
     apoyo: "Apoyo escolar y propuestas educativas", fines: "Terminalidad educativa (Plan FinEs)",
     oficios: "Capacitación laboral / oficios", biblioteca: "Biblioteca",
     medica: "Atención médica individual", terapeutico: "Espacio terapéutico individual o grupal",
-    consumo: "Acompañamiento en consumo problemático", generos: "Géneros y diversidades",
-    comunicacion: "Comunicación", habitat: "Hábitat y vivienda",
+    consumo: "Acompañamiento en consumo problemático",
   };
   window.RED_ALCANCES = {
     barrial: "Barrial", local: "Local", intermunicipal: "Intermunicipal",
