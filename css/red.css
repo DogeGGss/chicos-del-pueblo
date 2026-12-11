@@ -404,3 +404,59 @@ table.roles, table.cuentas{ width:100%; border-collapse:collapse; font-size:.88r
 .combo-lista [role=option]{ padding:.5rem .75rem; font-size:.95rem; color:var(--ink); cursor:pointer; }
 .combo-lista [role=option]:hover, .combo-lista [role=option].is-activa{ background:var(--celeste-100); }
 .combo-vacio{ padding:.5rem .75rem; font-size:.82rem; color:var(--ink-mute); }
+
+/* ---------- ficha de una organización (ventana) ---------- */
+.det-hero{
+  margin:-1.3rem -1.4rem 1.1rem; padding:1.3rem 1.4rem 1.1rem;
+  background:var(--celeste-50); border-bottom:2px solid var(--ink); border-radius:.6rem .6rem 0 0;
+}
+.det-hero .det-head{ margin-bottom:0; align-items:flex-start; }
+.det-hero .org-icon{ width:3.6rem; height:3.6rem; font-size:1.7rem; box-shadow:3px 3px 0 var(--ink); background:var(--celeste); }
+.det-titulo h2{ font-size:1.45rem; line-height:1.15; margin:0 0 .35rem; }
+.det-chips{ display:flex; flex-wrap:wrap; align-items:center; gap:.3rem; }
+.det-chip{
+  font-family:var(--f-head); font-weight:700; font-size:.7rem; letter-spacing:.04em; text-transform:uppercase;
+  background:var(--celeste); color:var(--on-celeste); border:1.5px solid var(--ink); border-radius:999px; padding:.12rem .55rem;
+}
+.det-zona{ margin:.5rem 0 0; font-size:.9rem; color:var(--ink-soft); }
+.det-zona strong{ color:var(--ink); }
+.det-desc{ font-size:1rem; line-height:1.55; margin:0 0 1rem; }
+
+.det-datos{ display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:.6rem; margin:0 0 .4rem; }
+.det-dato{
+  display:flex; flex-direction:column; gap:.1rem; padding:.65rem .8rem .7rem;
+  background:var(--paper); border:1.5px solid var(--line-strong); border-top:5px solid var(--celeste); border-radius:.5rem;
+}
+.det-dato-tit{ font-family:var(--f-head); font-weight:700; font-size:.64rem; letter-spacing:.07em; text-transform:uppercase; color:var(--ink-mute); }
+.det-dato-num{ font-family:var(--f-head); font-weight:800; font-size:1.6rem; line-height:1.15; color:var(--ink); }
+.det-dato-num--texto{ font-size:1.02rem; line-height:1.3; padding:.2rem 0; }
+.det-dato-sub{ font-size:.76rem; color:var(--ink-soft); }
+.det-dato .inventado{ align-self:flex-start; margin-top:.25rem; }
+
+.det-acts{ display:flex; flex-wrap:wrap; gap:.35rem; }
+.det-act{ font-size:.8rem; font-weight:600; padding:.25rem .65rem; border-radius:999px; background:var(--celeste-50); border:1.5px solid var(--celeste); color:var(--ink); }
+
+.det-contacto{ list-style:none; margin:0; padding:0; display:grid; gap:.45rem; }
+.det-contacto li{ display:flex; align-items:center; gap:.65rem; font-size:.95rem; }
+.det-contacto small{ display:block; font-family:var(--f-head); font-weight:700; font-size:.62rem; letter-spacing:.07em; text-transform:uppercase; color:var(--ink-mute); }
+.det-contacto-ico{
+  flex-shrink:0; width:2.1rem; height:2.1rem; border-radius:50%; display:flex; align-items:center; justify-content:center;
+  background:var(--celeste-100); border:1.5px solid var(--celeste-700); font-size:1rem;
+}
+.det-contacto-nota{ display:block; font-style:normal; font-size:.74rem; color:var(--ink-mute); }
+.det-candado{
+  margin:.5rem 0 0; font-size:.86rem; color:var(--ink-soft); line-height:1.45;
+  padding:.6rem .75rem; border:1.5px dashed var(--line-strong); border-radius:var(--radius); background:var(--celeste-50);
+}
+.det-redes{ display:flex; flex-wrap:wrap; gap:.4rem; margin-top:.6rem; }
+.det-red{ font-size:.85rem; padding:.28rem .75rem; border-radius:999px; border:1.5px solid var(--line-strong); background:var(--paper); }
+.det-red small{ color:var(--ink-mute); margin-right:.35rem; font-weight:700; }
+
+.det-pie{ margin-top:1.3rem; padding-top:1rem; border-top:1.5px solid var(--line); }
+.det-pie .det-actions{ margin-top:0; }
+.det-fecha{ display:block; margin-top:.7rem; font-size:.74rem; color:var(--ink-mute); }
+@media (max-width:640px){
+  .det-hero{ margin:-1.1rem -1rem 1rem; padding:1.1rem 1rem 1rem; }
+  .det-titulo h2{ font-size:1.25rem; }
+  .det-pie .btn{ flex:1 1 auto; }
+}
