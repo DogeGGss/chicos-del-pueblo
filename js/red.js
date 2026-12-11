@@ -686,6 +686,27 @@
     intentarIngreso(f.elements.email.value);
   });
 
+  /* Link de una red social a partir de lo que cargó la casa: un link, un @usuario o solo el nombre.
+     Con un link se usa tal cual; con un usuario se arma la dirección de la red; con un nombre
+     (con espacios) se abre una búsqueda, porque no sabemos la dirección exacta. */
+  function linkRed(red, valor) {
+    var v = String(valor || "").trim();
+    if (/^https?:\/\//i.test(v)) return v;
+    // parece una dirección: empieza con www., es de una red conocida, o es la web / otra red (sitio.org)
+    var dominio = /^(www\.)?[\w-]+(\.[\w-]+)+(\/\S*)?$/i.test(v) && !/^@/.test(v);
+    var deRed = /(instagram\.com|facebook\.com|fb\.com|fb\.me|youtube\.com|youtu\.be|whatsapp\.com|wa\.me|linktr\.ee|tiktok\.com)/i.test(v);
+    if (dominio && (/^www\./i.test(v) || deRed || red === "web" || red === "otra" || red === "waCanal")) return "https://" + v;
+    var usuario = v.replace(/^@/, "");
+    var esUsuario = /^[\w.\-]+$/.test(usuario);
+    if (esUsuario) {
+      if (red === "instagram") return "https://www.instagram.com/" + usuario + "/";
+      if (red === "facebook") return "https://www.facebook.com/" + usuario;
+      if (red === "youtube") return "https://www.youtube.com/@" + usuario;
+    }
+    if (red === "youtube") return "https://www.youtube.com/results?search_query=" + encodeURIComponent(v);
+    return "https://www.google.com/search?q=" + encodeURIComponent(v + " " + (REDES[red] || ""));
+  }
+
   function detalleHtml(o, opts) {
     opts = opts || {};
     var veRed = rol !== "visitante" || opts.preview;   // personas, educadorxs, personería y contacto: solo la red
@@ -746,7 +767,11 @@
     if (verWa) filas.push(["💬", "WhatsApp", esc(o.telefono || "—") + marcaInventado(o, "telefono"),
       opts.preview ? (o.whatsappPublico ? "Lo ve cualquier persona" : "Lo ve solo la red") : ""]);
     if (veRed && o.correo) filas.push(["✉️", "Correo", esc(o.correo) + marcaInventado(o, "correo"), opts.preview ? "Lo ve solo la red" : ""]);
-    var redes = Object.keys(REDES).filter(function (k) { return (o.redes || {})[k]; });
+    // se omiten los valores que no son una red ("Tienen, falta el dato", "No", "-")
+    var redes = Object.keys(REDES).filter(function (k) {
+      var v = norm((o.redes || {})[k]).trim();
+      return v && !/falta el dato|^no( tiene[n]?)?$|^-+$|^tienen?$/.test(v);
+    });
     html += '<section class="det-sec"><h3>Contacto y redes</h3>';
     if (filas.length) {
       html += '<ul class="det-contacto">' + filas.map(function (f) {
@@ -760,7 +785,8 @@
     }
     if (redes.length) {
       html += '<div class="det-redes">' + redes.map(function (k) {
-        return '<span class="det-red"><small>' + esc(REDES[k]) + "</small>" + esc(o.redes[k]) + "</span>";
+        return '<a class="det-red" href="' + esc(linkRed(k, o.redes[k])) + '" target="_blank" rel="noopener noreferrer" title="Abrir en otra pestaña">' +
+          "<small>" + esc(REDES[k]) + "</small>" + esc(o.redes[k]) + ' <span class="det-red-flecha" aria-hidden="true">↗</span></a>';
       }).join("") + "</div>";
     }
     html += "</section>";
@@ -1149,8 +1175,8 @@
     chips("oActividades", "actividades", ACTIVIDADES);
     chips("oFondosPublicos", "fondosPublicos", FONDOS_PUBLICOS);
     $("oRedes").innerHTML = Object.keys(REDES).map(function (k) {
-      return '<label class="field"><span class="field-hint">' + esc(REDES[k]) + '</span><input class="field-control" data-red="' + k + '" maxlength="80" placeholder="' +
-        (k === "web" ? "www…" : k === "facebook" ? "Nombre de la página" : "@usuario o link") + '"></label>';
+      return '<label class="field"><span class="field-hint">' + esc(REDES[k]) + '</span><input class="field-control" data-red="' + k + '" maxlength="200" placeholder="' +
+        (k === "web" ? "Link: www…" : k === "instagram" ? "@usuario o link" : "Link (o nombre de la página)") + '"></label>';
     }).join("");
     ["oNinxs", "oJovenes", "oAdultxs", "oEducMujeres", "oEducVarones", "oEducOtrxs"].forEach(function (id) { $(id).addEventListener("input", actualizarTotal); });
     $("oTipos").addEventListener("change", mostrarOtros);
