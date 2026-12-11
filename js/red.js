@@ -85,38 +85,63 @@
      página, una vez por localidad, y se guarda para no volver a pedirlo. Si no hay contorno, se usa un
      círculo alrededor del centro de la localidad. */
   var CONTORNOS = {};
+  // nombres a probar: la lista oficial a veces divide una localidad ("Don Torcuato Este" / "Oeste")
+  // que en OpenStreetMap es una sola ("Don Torcuato"), o le agrega una aclaración entre paréntesis
+  function nombresAProbar(nombre) {
+    var sinParen = nombre.replace(/\s*\([^)]*\)\s*/g, " ").trim();
+    var sinPunto = sinParen.replace(/\s+(Este|Oeste|Norte|Sur|Centro)$/i, "").trim();
+    return [nombre, sinParen, sinPunto].filter(function (n, k, a) { return n && a.indexOf(n) === k; });
+  }
+  // devuelve { geo, nombre } (nombre: con qué localidad de OpenStreetMap coincidió) o null
   function contornoLocalidad(prov, nombre) {
     var clave = prov + "|" + norm(nombre);
     if (CONTORNOS[clave]) return CONTORNOS[clave];
     try {
-      var guardado = window.localStorage.getItem("cdp_contorno|" + clave);
+      var guardado = window.localStorage.getItem("cdp_contorno2|" + clave);
       if (guardado) return (CONTORNOS[clave] = Promise.resolve(JSON.parse(guardado)));
     } catch (e) { /* sin almacenamiento */ }
     var centro = centroLocalidad(prov, nombre);
-    var base = "https://nominatim.openstreetmap.org/search?format=jsonv2&polygon_geojson=1&polygon_threshold=0.0003&countrycodes=ar&limit=5&accept-language=es";
+    var OSM = "https://nominatim.openstreetmap.org/";
+    var COMUN = "format=jsonv2&polygon_geojson=1&polygon_threshold=0.0003&accept-language=es";
+    function esArea(x) { return x && x.geojson && /Polygon/.test(x.geojson.type); }
+    // que quede cerca de la localidad elegida (evita homónimos de otra provincia)
+    function cerca(x) { return !centro || Math.abs(+x.lat - centro.lat) < 0.4 && Math.abs(+x.lon - centro.lng) < 0.4; }
+    function pedir(url) { return fetch(url).then(function (r) { return r.ok ? r.json() : null; }); }
     function buscar(params) {
-      return fetch(base + "&" + params)
-        .then(function (r) { return r.ok ? r.json() : []; })
-        .then(function (lista) {
-          return (lista || []).filter(function (x) {
-            if (!x.geojson || !/Polygon/.test(x.geojson.type)) return false;
-            // que quede cerca de la localidad elegida (evita homónimos de otra provincia)
-            return !centro || Math.abs(+x.lat - centro.lat) < 0.4 && Math.abs(+x.lon - centro.lng) < 0.4;
-          })[0] || null;
-        });
+      return pedir(OSM + "search?" + COMUN + "&countrycodes=ar&limit=5&" + params).then(function (lista) {
+        return (lista || []).filter(function (x) { return esArea(x) && cerca(x); })[0] || null;
+      });
     }
     var q = encodeURIComponent;
     var estado = prov === "Ciudad Autónoma de Buenos Aires" ? "Buenos Aires" : prov;
-    CONTORNOS[clave] = buscar("city=" + q(nombre) + "&state=" + q(estado) + "&country=Argentina")
-      .then(function (r) { return r || buscar("q=" + q(nombre + ", " + prov + ", Argentina")); })
+    var intentos = [];
+    nombresAProbar(nombre).forEach(function (n) {
+      intentos.push(function () { return buscar("city=" + q(n) + "&state=" + q(estado) + "&country=Argentina"); });
+      intentos.push(function () { return buscar("q=" + q(n + ", " + prov + ", Argentina")); });
+    });
+    // último intento: qué área de OpenStreetMap contiene el centro de la localidad, si se llama parecido
+    if (centro) [14, 13, 12].forEach(function (zoom) {
+      intentos.push(function () {
+        return pedir(OSM + "reverse?" + COMUN + "&zoom=" + zoom + "&lat=" + centro.lat + "&lon=" + centro.lng).then(function (x) {
+          var base = norm(nombresAProbar(nombre).pop());
+          return esArea(x) && norm(x.name).indexOf(base) !== -1 ? x : null;
+        });
+      });
+    });
+    function probar(k) {   // uno por vez, para no saturar el servicio
+      if (k >= intentos.length) return Promise.resolve(null);
+      return intentos[k]().then(function (r) { return r || probar(k + 1); });
+    }
+    CONTORNOS[clave] = probar(0)
       .then(function (r) {
-        var geo = r ? r.geojson : null;
-        try { if (geo && JSON.stringify(geo).length < 300000) window.localStorage.setItem("cdp_contorno|" + clave, JSON.stringify(geo)); } catch (e) { /* sin lugar */ }
-        return geo;
+        var res = r ? { geo: r.geojson, nombre: r.name || nombre } : null;
+        try { if (res && JSON.stringify(res).length < 300000) window.localStorage.setItem("cdp_contorno2|" + clave, JSON.stringify(res)); } catch (e) { /* sin lugar */ }
+        return res;
       })
       .catch(function () { delete CONTORNOS[clave]; return null; });
     return CONTORNOS[clave];
   }
+
   // dibuja el área de la localidad en una capa (contorno, o un círculo si no se encontró) y la encuadra
   var ESTILO_AREA = { color: "#13739F", weight: 2.5, fillColor: "#63C2EB", fillOpacity: .25, interactive: false };
   function dibujarArea(mapaX, capa, prov, nombre, centro, encuadrar) {
@@ -124,14 +149,15 @@
     if (!nombre) return Promise.resolve(null);
     var pedido = { prov: prov, nombre: nombre };
     capa._pedido = pedido;
-    return contornoLocalidad(prov, nombre).then(function (geo) {
+    return contornoLocalidad(prov, nombre).then(function (res) {
       if (capa._pedido !== pedido) return null;   // mientras tanto eligieron otra localidad
+      var geo = res ? res.geo : null;
       var forma = geo ? L.geoJSON(geo, { style: function () { return ESTILO_AREA; } })
         : centro ? L.circle([centro.lat, centro.lng], Object.assign({ radius: 2500, dashArray: "5 5" }, ESTILO_AREA)) : null;
       if (!forma) return null;
       forma.addTo(capa);
       if (encuadrar) mapaX.fitBounds(forma.getBounds(), { padding: [20, 20], maxZoom: 14 });
-      return { forma: forma, exacto: !!geo };
+      return { forma: forma, exacto: !!geo, nombreOsm: res ? res.nombre : "" };
     });
   }
   /* Buscador de localidades con el estilo de la página (en lugar de las sugerencias del navegador):
@@ -1164,6 +1190,8 @@
       if ($("oLocalidad").value.trim() !== loc) return;
       if (!fichaPos && r) { var c = r.forma.getBounds().getCenter(); fichaPos = { lat: +c.lat.toFixed(5), lng: +c.lng.toFixed(5) }; }
       $("mapaFichaHint").textContent = !r ? "No encontramos esa localidad. Elegila de la lista."
+        : r.exacto && norm(r.nombreOsm) !== norm(loc) && norm(loc).indexOf(norm(r.nombreOsm)) === 0
+          ? "En el mapa se va a ver la zona de " + r.nombreOsm + " (OpenStreetMap no separa " + loc + "). No se muestra la dirección."
         : r.exacto ? "En el mapa se va a ver esta zona: la localidad de " + loc + ". No se muestra la dirección."
         : "No encontramos el contorno exacto de " + loc + ": se va a mostrar la zona alrededor de su centro.";
     });
