@@ -550,11 +550,14 @@
       : "—";
     var educ = +ed.total ? ed.total + '<br><small>' + plural(+ed.mujeres || 0, "mujer", "mujeres") + " · " + plural(+ed.varones || 0, "varón", "varones") + (+ed.otrxs ? " · " + plural(+ed.otrxs, "otrx", "otrxs") : "") + "</small>" : "—";
     var pers = PERSONERIAS[o.personeria] ? esc(PERSONERIAS[o.personeria]) + (o.personeriaDetalle ? " (" + esc(o.personeriaDetalle) + ")" : "") : "—";
+    // personas, educadorxs y personería: solo para las organizaciones de la red (los visitantes ven la ubicación)
+    var veRed = rol !== "visitante" || opts.preview;
     html += '<dl class="det-grid">' +
       "<div><dt>Ubicación</dt><dd>" + ubic + (marcaInventado(o, "lat") ? "<br><small>Punto del mapa" + marcaInventado(o, "lat") + "</small>" : "") + "</dd></div>" +
-      "<div><dt>Personas que participan</dt><dd>" + personas + marcaInventado(o, "participantes") + "</dd></div>" +
-      "<div><dt>Educadorxs</dt><dd>" + educ + marcaInventado(o, "educadorxs") + "</dd></div>" +
-      "<div><dt>Personería jurídica</dt><dd>" + pers + marcaInventado(o, "personeria") + "</dd></div>" +
+      (veRed ?
+        "<div><dt>Personas que participan</dt><dd>" + personas + marcaInventado(o, "participantes") + "</dd></div>" +
+        "<div><dt>Educadorxs</dt><dd>" + educ + marcaInventado(o, "educadorxs") + "</dd></div>" +
+        "<div><dt>Personería jurídica</dt><dd>" + pers + marcaInventado(o, "personeria") + "</dd></div>" : "") +
       "<div><dt>Ficha actualizada</dt><dd>" + fecha(o.actualizada || HOY) + "</dd></div>" +
       "</dl>";
     var acts = (o.actividades || []).map(function (k) { return ACTIVIDADES[k]; }).filter(Boolean);
